@@ -13,13 +13,13 @@ try {
     nodemailer = null;
 }
 
-// Read global constants (defined in server.js) or environment variables
-const smtpHost = typeof SMTP_HOST !== 'undefined' ? SMTP_HOST : process.env.SMTP_HOST;
-const smtpPort = typeof SMTP_PORT !== 'undefined' ? SMTP_PORT : process.env.SMTP_PORT;
-const smtpSecure = typeof SMTP_SECURE !== 'undefined' ? SMTP_SECURE : process.env.SMTP_SECURE;
-const smtpUser = typeof SMTP_USER !== 'undefined' ? SMTP_USER : process.env.SMTP_USER;
-const smtpPass = typeof SMTP_PASS !== 'undefined' ? SMTP_PASS : process.env.SMTP_PASS;
-const mailFrom = typeof MAIL_FROM !== 'undefined' ? MAIL_FROM : process.env.MAIL_FROM;
+// Read the SMTP settings that server.js puts into process.env
+const smtpHost = process.env.SMTP_HOST;
+const smtpPort = process.env.SMTP_PORT;
+const smtpSecure = process.env.SMTP_SECURE;
+const smtpUser = process.env.SMTP_USER;
+const smtpPass = process.env.SMTP_PASS;
+const mailFrom = process.env.MAIL_FROM;
 
 const transporter = (nodemailer && smtpHost)
 ? nodemailer.createTransport({
@@ -113,17 +113,20 @@ router.post('/doVerify', async (req, res) => {
 const body = req.body || {};
 const email = body.email;
 const cleanCode = String(body.code || '').trim();
-// ADDED .sort({ _id: -1 }) TO FIND THE LATEST REGISTERED ACCOUNT
-const user = await User.findOne({ email: email }).sort({ _id: -1 });
 
-if (!user) return res.status(400).send('User not found');
+// Match the account that really owns this code, so several accounts may share one email
+const user = await User.findOne({ email: email, verificationCode: cleanCode });
+
+if (!user) {
+    // Still show a useful message when the email exists but the code does not match
+    const pending = await User.findOne({ email: email });
+    if (!pending) return res.status(400).send('User not found');
+    return res.render('verify', { email: email, message: 'Incorrect code, please try again.' });
+}
 
 const expired = user.verificationCodeExpires && user.verificationCodeExpires.getTime() < Date.now();
 if (expired) {
 return res.render('verify', { email: email, message: 'Verification code expired, please resend.' });
-    }
-if (user.verificationCode !== cleanCode) {
-return res.render('verify', { email: email, message: 'Incorrect code, please try again.' });
     }
 
     user.isVerified = true;
@@ -182,11 +185,17 @@ router.post('/doLogin', async (req, res) => {
 
         console.log("Password verified, writing to Session...");
 
+        // Record the login time for the administrator console
+        user.lastLoginAt = new Date();
+        user.lastSeenAt = user.lastLoginAt;
+        await user.save();
+
         // Safely construct session object to ensure no undefined values
         req.session.user = {
             username: user.username,
             _id: user._id.toString(),
-            role: user.role || 'user' // Prevent session save failure due to undefined role
+            role: user.role || 'user', // Prevent session save failure due to undefined role
+            lastSeenAt: user.lastSeenAt.toISOString()
         };
 
         req.session.save((err) => {
@@ -212,21 +221,25 @@ router.get('/forgot-password', (req, res) => {
 router.post('/forgot-password', async (req, res) => {
 try {
 const email = (req.body || {}).email;
-// ADDED .sort({ _id: -1 }) TO RESET PASSWORD FOR THE LATEST ACCOUNT
-const user = await User.findOne({ email: email }).sort({ _id: -1 });
-if (!user) {
+// One email may belong to several accounts, so every matching account gets its own reset link
+const users = await User.find({ email: email }).sort({ _id: -1 });
+if (!users.length) {
 return res.render('forgot-password', { message: 'No account found with this email.', success: null });
         }
 
+const base = process.env.APP_BASE_URL || 'http://localhost:3000';
+let sent = true;
+for (const user of users) {
 const token = crypto.randomBytes(20).toString('hex');
         user.resetPasswordToken = token;
         user.resetPasswordExpires = new Date(Date.now() + 60 * 60 * 1000);
 await user.save();
 
-const base = process.env.APP_BASE_URL || 'http://localhost:3000';
 const link = base + '/reset-password/' + token;
-const sent = await sendMail(email, '[HKMU Second-hand] Password Reset',
+const delivered = await sendMail(email, '[HKMU Second-hand] Password Reset',
 '<p>Click the link below to reset your password (valid for 1 hour):</p><p><a href="' + link + '">' + link + '</a></p>');
+sent = sent && delivered;
+    }
 
         res.render('forgot-password', {
 message: null,

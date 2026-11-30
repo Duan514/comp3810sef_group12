@@ -1,33 +1,193 @@
-<This file is the EJS template for the admin panel of the campus marketplace application. >
-
+<%# This file is the EJS template for the administrator console of the campus marketplace application. %>
+<%
+  // Friendly date formatter for the account table
+  const fmt = (value) => (value ? new Date(value).toLocaleString('en-GB', { hour12: false }) : '—');
+%>
 <!DOCTYPE html>
-<html lang="zh-HK">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Admin 管理後台</title>
+<meta name="theme-color" content="#0b3d63">
+<title>Admin - HKMU Market</title>
 <style>
-*{box-sizing:border-box}
-body{font-family:Segoe UI, sans-serif;max-width:1000px;margin:24px auto;padding:0 20px;background:#f3f6f8}
-.card{background:#fff;border:1px solid #dce5ea;border-radius:12px;padding:20px;margin-bottom:16px}
-a{color:#006b9f}
-.btn{display:inline-block;padding:7px 12px;border-radius:6px;border:1px solid #006b9f;background:#006b9f;color:#fff;text-decoration:none;margin:4px}
-.btn.danger{background:#9c2929;border-color:#9c2929}
+:root { color-scheme: light; --ink: #1f262d; --muted: #5a6b76; --navy: #0b3d63; --line: #dce5ea; --bg: #eef2f5; --white: #fff; --error: #9c2929; --ok: #1c6b3f; --warn: #8a5a00; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 "Segoe UI", "Microsoft YaHei", sans-serif; }
+a { color: var(--navy); }
+.admin-header { position: sticky; top: 0; z-index: 2; background: var(--navy); color: #fff; }
+.admin-header .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; min-height: 58px; padding-block: 8px; }
+.wrap { width: min(100% - 32px, 1180px); margin-inline: auto; }
+.admin-header a { color: #cfe4f4; text-decoration: none; }
+.admin-header a:hover { color: #fff; text-decoration: underline; }
+.brand { font-weight: 750; letter-spacing: .06em; color: #fff !important; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #14507e; font-size: 12px; }
+main { padding-block: 22px 48px; display: grid; gap: 18px; }
+.card { background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+.card > h1, .card > h2 { margin: 0 0 4px; font-size: 19px; }
+.card > p.sub { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+.stat-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.banner { padding: 10px 14px; border-radius: 8px; border: 1px solid #afd1e4; background: #eaf4fa; color: #154466; transition: opacity .35s ease; }
+.banner.error { border-color: #e9b9b9; background: #fff3f3; color: var(--error); }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+tbody tr:last-child td { border-bottom: 0; }
+input[type="text"], input[type="email"], input[type="password"], select { width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #f9fbfc; font: inherit; color: var(--ink); }
+input[type="text"]:focus, input[type="email"]:focus, input[type="password"]:focus, select:focus { border-color: var(--navy); outline: none; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--navy); background: var(--navy); color: #fff; font: inherit; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.btn:hover { background: #092f4c; text-decoration: none; color: #fff; }
+.btn.ghost { background: var(--white); color: var(--navy); border-color: var(--line); }
+.btn.ghost:hover { border-color: var(--navy); color: var(--navy); }
+.btn.danger { background: var(--white); color: var(--error); border-color: #e2b6b6; }
+.btn.danger:hover { background: var(--error); color: #fff; border-color: var(--error); }
+.cell-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.cell-actions form { margin: 0; }
+.stack { display: grid; gap: 4px; min-width: 170px; }
+.stack input[type="password"] { max-width: 150px; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: #eef2f4; color: var(--muted); }
+.pill.on { background: #e6f4ec; color: var(--ok); }
+.pill.sold { background: #f3ece1; color: var(--warn); }
+.pill.live { background: #dff2e6; color: var(--ok); font-weight: 700; }
+.thumb { width: 46px; height: 46px; border-radius: 6px; object-fit: cover; border: 1px solid var(--line); display: block; background: #f2f5f7; }
+.thumb.none { display: grid; place-items: center; color: #93a5b1; font-size: 18px; }
+.muted { color: var(--muted); }
+.count { font-size: 12px; color: var(--muted); font-weight: 400; display: block; }
+@media (max-width: 980px) { .hide-sm { display: none; } }
 </style>
 </head>
 <body>
-<div class="card">
-<h1>管理後台</h1>
-<p>管理員：<%= user.username %></p>
-<a href="/list" class="btn">返回市集</a>
+<header class="admin-header">
+<div class="wrap row">
+<div><a class="brand" href="/admin">HKMU MARKET &middot; ADMIN</a> <span class="badge">Administrator: <%= me.username %></span></div>
+<nav class="cell-actions">
+<a href="/list">Back to Market</a>
+<a href="/add">Add Item</a>
+<a href="/logout">Logout</a>
+</nav>
 </div>
-<div class="card">
-<h3>管理功能</h3>
-<ul>
-<li>可以直接在市集頁面編輯、刪除所有用戶的商品</li>
-<li>可以修改任何商品的售賣狀態</li>
-</ul>
-<p>備註：商品操作直接在市集頁面執行，這裡是管理員入口頁</p>
+</header>
+
+<main class="wrap">
+<% if (notice) { %>
+<p class="banner"><%= ({ 'user-updated': 'Account updated.', 'user-deleted': 'Account and its listings deleted.', 'item-deleted': 'Item deleted.' })[notice] || notice %></p>
+<% } %>
+<% if (error) { %>
+<p class="banner error"><%= error %></p>
+<% } %>
+
+<section class="card" aria-labelledby="users-title">
+<h1 id="users-title">Account Management <span class="count"><%= stats.total %> registered accounts</span></h1>
+<p class="sub">Edit username, email, role, verification state and password, or delete an account with all of its listings. "Last online" is refreshed at most once every <%= Math.round(onlineWindow / 60000) %> minutes.</p>
+<div class="stat-row">
+<span class="pill live">Online <%= stats.online %></span>
+<span class="pill on">Verified <%= stats.verified %></span>
+<span class="pill">Admins <%= stats.admins %></span>
+<span class="pill">Listings <%= stats.items %></span>
 </div>
+<table>
+<thead>
+<tr>
+<th>Username / Email</th>
+<th>Role / Verified</th>
+<th class="hide-sm">New password</th>
+<th>Listings</th>
+<th class="hide-sm">Registered</th>
+<th class="hide-sm">Last login</th>
+<th>Last online</th>
+<th>Actions</th>
+</tr>
+</thead>
+<tbody>
+<% for (const account of users) { %>
+<% const fid = 'user-form-' + account._id; const online = onlineIds.includes(String(account._id)); %>
+<tr>
+<td>
+<form class="stack" id="<%= fid %>" action="/admin/users/<%= account._id %>/update" method="post">
+<input type="text" name="username" value="<%= account.username %>" required maxlength="30" aria-label="Username">
+<input type="email" name="email" value="<%= account.email %>" required aria-label="Email">
+</form>
+<span class="count">ID <%= String(account._id).slice(-6) %></span>
+</td>
+<td>
+<div class="stack">
+<select name="role" form="<%= fid %>" aria-label="Role">
+<option value="user"<% if (account.role !== 'admin') { %> selected<% } %>>user</option>
+<option value="admin"<% if (account.role === 'admin') { %> selected<% } %>>admin</option>
+</select>
+<label class="pill<%= account.isVerified ? ' on' : '' %>"><input type="checkbox" name="isVerified" form="<%= fid %>"<% if (account.isVerified) { %> checked<% } %>> Verified</label>
+</div>
+</td>
+<td class="hide-sm"><input type="password" name="newPassword" form="<%= fid %>" autocomplete="new-password" minlength="6" aria-label="New password"></td>
+<td class="muted"><%= itemCount[String(account._id)] || 0 %></td>
+<td class="hide-sm muted"><%= fmt(account.createdAt) %></td>
+<td class="hide-sm muted"><%= fmt(account.lastLoginAt) %></td>
+<td>
+<span class="pill<%= online ? ' live' : '' %>"><%= online ? 'Online' : 'Offline' %></span>
+<span class="count"><%= fmt(account.lastSeenAt) %></span>
+</td>
+<td>
+<div class="cell-actions">
+<button class="btn" type="submit" form="<%= fid %>">Save</button>
+<form action="/admin/users/<%= account._id %>/delete" method="post" onsubmit="return confirm('Delete account <%= account.username %> with all of its listings?');">
+<button class="btn danger" type="submit"<% if (String(account._id) === String(me._id)) { %> disabled title="You cannot delete your own account"<% } %>>Delete</button>
+</form>
+</div>
+</td>
+</tr>
+<% } %>
+</tbody>
+</table>
+</section>
+
+<section class="card" aria-labelledby="items-title">
+<h1 id="items-title">Listing Management <span class="count"><%= items.length %> listings</span></h1>
+<p class="sub">Edit any listing, switch its sale status, or delete it.</p>
+<table>
+<thead>
+<tr><th>Photo</th><th>Title</th><th>Price</th><th class="hide-sm">Category</th><th>Status</th><th class="hide-sm">Seller</th><th>Actions</th></tr>
+</thead>
+<tbody>
+<% for (const item of items) { %>
+<% const id = encodeURIComponent(item._id); const sold = item.status === 'Sold'; %>
+<tr>
+<td>
+<% if ((item.images || []).length) { %><img class="thumb" src="<%= item.images[0] %>" alt=""><% } else { %><span class="thumb none">▧</span><% } %>
+</td>
+<td><a href="/edit/<%= id %>?lang=en"><%= item.title %></a><br><span class="count"><%= (item.images || []).length %> photos</span></td>
+<td>HKD <%= item.price %></td>
+<td class="hide-sm"><%= item.category %></td>
+<td><span class="pill<%= sold ? ' sold' : ' on' %>"><%= sold ? 'Sold' : 'Available' %></span></td>
+<td class="hide-sm"><%= item.seller ? item.seller.username : '(no seller)' %></td>
+<td>
+<div class="cell-actions">
+<a class="btn ghost" href="/edit/<%= id %>?lang=en">Edit</a>
+<form action="/items/<%= id %>/status?lang=en" method="post">
+<input type="hidden" name="status" value="<%= sold ? 'Available' : 'Sold' %>">
+<button class="btn ghost" type="submit"><%= sold ? 'Relist' : 'Mark sold' %></button>
+</form>
+<form action="/delete-item/<%= id %>?lang=en" method="post" onsubmit="return confirm('Delete item <%= item.title %>?');">
+<button class="btn danger" type="submit">Delete</button>
+</form>
+</div>
+</td>
+</tr>
+<% } %>
+<% if (!items.length) { %>
+<tr><td colspan="7" class="muted">There are no listings yet.</td></tr>
+<% } %>
+</tbody>
+</table>
+</section>
+</main>
+<script>
+// Success banners disappear after 3 seconds, error banners stay until the next action
+document.querySelectorAll('.banner:not(.error)').forEach((banner) => {
+  setTimeout(() => {
+    banner.style.opacity = '0';
+    setTimeout(() => banner.remove(), 400);
+  }, 3000);
+});
+</script>
 </body>
 </html>

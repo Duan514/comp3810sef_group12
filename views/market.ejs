@@ -1,4 +1,4 @@
-< This file is the EJS template for the market page of the campus marketplace application. >
+<%# This file is the EJS template for the market page of the campus marketplace application. %>
 
 <%
   const { items, username, filters, view, editId, notice, isAdmin } = marketData;
@@ -55,6 +55,11 @@
       cancel: '取消',
       publish: '发布商品',
       save: '保存修改',
+      photos: '商品图片',
+      photoLimit: '最多 5 张',
+      removePhoto: '移除',
+      contact: '联系方式',
+      admin: '管理后台',
     },
     en: {
       home: 'Home',
@@ -104,9 +109,15 @@
       cancel: 'Cancel',
       publish: 'Publish Item',
       save: 'Save Changes',
+      photos: 'Photos',
+      photoLimit: 'max 5',
+      removePhoto: 'Remove',
+      contact: 'Contact',
+      admin: 'Admin',
     }
   };
   const tr = t[lang];
+  const maxImages = marketData.maxImages || 5;
 
   const categoryLabels = {
     Books: lang === 'zh' ? '书籍教材' : 'Books & Textbooks',
@@ -221,6 +232,17 @@ button:disabled { opacity: .65; cursor: progress; }
 .item-card { overflow: hidden; min-width: 0; border-radius: 16px; box-shadow: 0 3px 12px rgb(24 43 54 / 4%); scroll-margin-top: 90px; display: flex; flex-direction: column; }
 .item-cover { min-height: 110px; }
 .item-cover, .showcase-cover, .my-listing-cover { display: grid; place-items: center; background: linear-gradient(145deg, #f5f8fa, #e8eef2); color: #728692; }
+.item-cover { overflow: hidden; }
+.item-cover.has-image { min-height: 0; aspect-ratio: 4 / 3; }
+.showcase-cover, .my-listing-cover { overflow: hidden; }
+.item-cover img, .showcase-cover img, .my-listing-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.my-listing-cover { width: 62px; height: 49px; }
+.photo-strip { display: flex; flex-wrap: wrap; gap: 8px; }
+.photo-tile { display: grid; gap: 3px; border: 1px solid var(--line); border-radius: 8px; padding: 4px; background: var(--white); font-size: 12px; color: var(--muted); }
+.photo-tile img { width: 84px; height: 84px; object-fit: cover; border-radius: 6px; display: block; }
+.photo-tile label { display: flex; align-items: center; gap: 4px; font-weight: 400; }
+.item-gallery { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.item-gallery img { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); display: block; }
 .placeholder-icon { font-size: 29px; line-height: 1; }
 .item-content { display: grid; gap: 9px; min-width: 0; padding: 12px 15px 13px; flex: 1; }
 .item-category, .listing-status, .condition-label { width: fit-content; max-width: 100%; padding: 2px 7px; border-radius: 6px; background: var(--light-blue); color: var(--blue); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
@@ -265,6 +287,7 @@ button:disabled { opacity: .65; cursor: progress; }
 <a class="brand" href="/list?lang=<%= lang %>">HKMU MARKET</a>
 <a class="nav-button" href="/list?lang=<%= lang %>"<% if (view === 'market') { %> aria-current="page"<% } %>><%= tr.home %></a>
 <a class="nav-button" href="/list?view=mine&lang=<%= lang %>"<% if (mine) { %> aria-current="page"<% } %>><%= tr.myListings %></a>
+<% if (isAdmin) { %><a class="nav-button" href="/admin"><%= tr.admin %></a><% } %>
 </nav>
 <div class="header-actions">
 <span class="signed-in"><%= username %></span>
@@ -286,7 +309,7 @@ button:disabled { opacity: .65; cursor: progress; }
 <a href="<%= editing ? '/list?view=mine&lang=' + lang : '/list?lang=' + lang %>"><%= editing ? tr.backToMine : tr.backToMarket %></a>
 <h1 id="form-title"><%= editing ? tr.editItemTitle : tr.addItemTitle %></h1>
 </div>
-<form class="publish-form" id="publish-form" method="post" action="<%= editing ? '/edit/' + encodeURIComponent(editId) : '/add' %>">
+<form class="publish-form" id="publish-form" method="post" enctype="multipart/form-data" action="<%= editing ? '/edit/' + encodeURIComponent(editId) : '/add' %>">
 <div class="field field-wide">
 <label for="title"><%= tr.name %></label>
 <input id="title" name="title" type="text" value="<%= formValues.title ?? '' %>" maxlength="<%= Math.max(60, selectedItem.title?.length || 0) %>" required aria-describedby="title-error"<% if (fieldErrors.title) { %> aria-invalid="true"<% } %>>
@@ -322,6 +345,26 @@ button:disabled { opacity: .65; cursor: progress; }
 </select>
 <p class="field-error" id="condition-error"<% if (!fieldErrors.condition) { %> hidden<% } %>><%= fieldErrors.condition || '' %></p>
 </div>
+<div class="field field-wide">
+<label for="contact"><%= tr.contact %> <small><%= tr.optional %></small></label>
+<input id="contact" name="contact" type="text" maxlength="120" value="<%= formValues.contact ?? '' %>" aria-describedby="contact-error"<% if (fieldErrors.contact) { %> aria-invalid="true"<% } %>>
+<p class="field-error" id="contact-error"<% if (!fieldErrors.contact) { %> hidden<% } %>><%= fieldErrors.contact || '' %></p>
+</div>
+<div class="field field-wide">
+<label for="images"><%= tr.photos %> <small><%= tr.photoLimit %></small></label>
+<% if (editing && (selectedItem.images || []).length) { %>
+<div class="photo-strip">
+<% for (const src of selectedItem.images) { %>
+<div class="photo-tile">
+<img src="<%= src %>" alt="">
+<label><input type="checkbox" name="removeImages" value="<%= src %>"> <%= tr.removePhoto %></label>
+</div>
+<% } %>
+</div>
+<% } %>
+<input id="images" name="images" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple data-max="<%= maxImages %>">
+<p class="field-error" id="images-error"<% if (!fieldErrors.images) { %> hidden<% } %>><%= fieldErrors.images || '' %></p>
+</div>
 <p class="form-error" id="publish-error" role="alert"<% if (!marketData.error) { %> hidden<% } %>><%= marketData.error || '' %></p>
 <div class="form-actions">
 <a class="secondary-button" href="<%= editing ? '/list?view=mine&lang=' + lang : '/list?lang=' + lang %>"><%= tr.cancel %></a>
@@ -339,13 +382,16 @@ button:disabled { opacity: .65; cursor: progress; }
 <% for (const item of items) { %>
 <% const sold = item.status === 'Sold'; const id = encodeURIComponent(item._id); %>
 <article class="my-listing">
-<div class="my-listing-cover" aria-hidden="true"><span class="placeholder-icon">▧</span></div>
+<div class="my-listing-cover"<% if (!(item.images || []).length) { %> aria-hidden="true"<% } %>>
+<% if ((item.images || []).length) { %><img src="<%= item.images[0] %>" alt="<%= item.title %>" loading="lazy"><% } else { %><span class="placeholder-icon">▧</span><% } %>
+</div>
 <div>
 <h2><%= item.title %></h2>
 <div class="my-listing-meta">
 <span class="price"><%= priceFormat.format(item.price) %></span>
 <span class="listing-status<%= sold ? ' sold' : '' %>"><%= sold ? tr.sold : tr.available %></span>
 <span class="item-category"><%= categoryLabel(item.category) %></span>
+<% if (item.contact) { %><span class="seller"><%= tr.contact %>: <%= item.contact %></span><% } %>
 </div>
 </div>
 <div class="listing-actions">
@@ -404,7 +450,9 @@ button:disabled { opacity: .65; cursor: progress; }
 <% for (const item of latest) { %>
 <a class="showcase-link" href="#item-<%= encodeURIComponent(item._id) %>">
 <div class="showcase-info"><h3><%= item.title %></h3><span class="price"><%= priceFormat.format(item.price) %></span></div>
-<div class="showcase-cover" aria-hidden="true"><span class="placeholder-icon">▧</span></div>
+<div class="showcase-cover"<% if (!(item.images || []).length) { %> aria-hidden="true"<% } %>>
+<% if ((item.images || []).length) { %><img src="<%= item.images[0] %>" alt="<%= item.title %>" loading="lazy"><% } else { %><span class="placeholder-icon">▧</span><% } %>
+</div>
 </a>
 <% } %>
 </div>
@@ -426,7 +474,9 @@ button:disabled { opacity: .65; cursor: progress; }
 <% for (const item of items) { %>
 <% const sold = item.status === 'Sold'; const id = encodeURIComponent(item._id); %>
 <article class="item-card" id="item-<%= id %>">
-<div class="item-cover" aria-hidden="true"><span class="placeholder-icon">▧</span></div>
+<div class="item-cover<%= (item.images || []).length ? ' has-image' : '' %>"<% if (!(item.images || []).length) { %> aria-hidden="true"<% } %>>
+<% if ((item.images || []).length) { %><img src="<%= item.images[0] %>" alt="<%= item.title %>" loading="lazy"><% } else { %><span class="placeholder-icon">▧</span><% } %>
+</div>
 <div class="item-content">
 <div class="item-bottom">
 <span class="item-category"><%= categoryLabel(item.category) %></span>
@@ -438,9 +488,15 @@ button:disabled { opacity: .65; cursor: progress; }
 <% if (item.condition) { %><span class="condition-label"><%= conditionLabel(item.condition) %></span><% } %>
 </div>
 <% if (item.sellerName) { %><p class="seller"><%= tr.seller %>: <%= item.sellerName %></p><% } %>
+<% if (item.contact) { %><p class="seller"><%= tr.contact %>: <%= item.contact %></p><% } %>
 <details class="detail-copy">
 <summary><%= tr.viewDesc %></summary>
 <p><%= item.description %></p>
+<% if ((item.images || []).length > 1) { %>
+<div class="item-gallery">
+<% for (const src of item.images) { %><a href="<%= src %>" target="_blank" rel="noopener"><img src="<%= src %>" alt="<%= item.title %>" loading="lazy"></a><% } %>
+</div>
+<% } %>
 </details>
 <% if (item.isOwner || isAdmin) { %>
 <div style="display: flex; gap: 15px; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px;">
@@ -463,5 +519,26 @@ button:disabled { opacity: .65; cursor: progress; }
 </section>
 <% } %>
 </main>
+<script>
+// Keep the number of photos within the limit (photos that stay + newly chosen files)
+const photoInput = document.getElementById('images');
+if (photoInput) {
+  photoInput.addEventListener('change', () => {
+    const max = Number(photoInput.dataset.max) || 5;
+    const kept = [...document.querySelectorAll('input[name="removeImages"]')].filter((box) => !box.checked).length;
+    if (kept + photoInput.files.length > max) {
+      alert('At most ' + max + ' photos per listing');
+      photoInput.value = '';
+    }
+  });
+}
+// Success notices fade away after 3 seconds
+document.querySelectorAll('.notice').forEach((notice) => {
+  setTimeout(() => {
+    notice.style.opacity = '0';
+    setTimeout(() => notice.remove(), 400);
+  }, 3000);
+});
+</script>
 </body>
 </html>

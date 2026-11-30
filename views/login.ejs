@@ -1,4 +1,4 @@
-< This file is the EJS template for the login page of the campus marketplace application. >
+<%# This file is the EJS template for the login page of the campus marketplace application. %>
 
 <!DOCTYPE html>
 <html lang="en">
@@ -48,11 +48,11 @@ button:hover { background: #003366; }
 <form action="/doLogin" method="post">
 <div class="form-group">
 <label>Username</label>
-<input type="text" name="username" required placeholder="Enter your username">
+<input type="text" name="username" required autocomplete="username">
 </div>
 <div class="form-group">
 <label>Password</label>
-<input type="password" name="password" required placeholder="Enter your password">
+<input type="password" name="password" required autocomplete="current-password">
 </div>
 <button type="submit">Login</button>
 </form>

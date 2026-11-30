@@ -14,7 +14,11 @@ const userSchema = new mongoose.Schema({
   resetPasswordToken: { type: String },
   resetPasswordExpires: { type: Date },
 
-  role: { type: String, enum: ['user', 'admin'], default: 'user' }
+  role: { type: String, enum: ['user', 'admin'], default: 'user' },
+
+  // Activity stamps shown in the administrator console
+  lastLoginAt: { type: Date },
+  lastSeenAt: { type: Date }
 }, { timestamps: true });
 
 

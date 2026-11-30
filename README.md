@@ -30,6 +30,11 @@ University students may need to buy or sell used learning materials and daily ne
 - Web create, read, update, delete, and sale-status operations
 - RESTful JSON CRUD operations
 - Admin edit and delete permissions
+- Photo upload for every listing (up to 5 images per item)
+- Optional contact information on every listing so interested buyers can reach the seller
+- An **Admin** button in the market navigation for administrators (links to `/admin`)
+- Separate administrator console: manage accounts (username / email / role / password / delete) and all listings
+- Account table in the console shows every registered username, email, role, verification state, listing count, registration time, last login and last online time
 
 ## 2. Group Info
 
@@ -67,6 +72,7 @@ University students may need to buy or sell used learning materials and daily ne
 - `npm run dev` - start with Nodemon
 - `npm run seed` - reset and seed the database
 - `npm run test:db` - test the MongoDB connection
+- `npm run test:e2e` - run the end-to-end regression suite (uses a separate `csm_test` database)
 
 Dependencies include:
 
@@ -102,13 +108,13 @@ The `views` folder contains the application's EJS pages:
 | `forgot-password.ejs` | Password-reset request form |
 | `reset-password.ejs` | New-password form |
 | `market.ejs` | Marketplace, search, listing cards, and create/edit UI |
-| `admin.ejs` | Administrative UI template |
+| `admin.ejs` | Administrator console: account table and listing table, rendered by `GET /admin` (administrators only) |
 
 ### `models` Folder
 
 | File | Purpose |
 |---|---|
-| `User.js` | Defines the user schema, scrypt password hashing, verification fields, reset fields, and roles |
+| `User.js` | Defines the user schema, scrypt password hashing, verification fields, reset fields, roles, and the `lastLoginAt` / `lastSeenAt` activity stamps |
 | `Item.js` | Defines listing fields and the `searchItems()` multi-condition search method |
 | `seed.js` | Clears existing demo users/items and creates demo account data |
 
@@ -118,11 +124,12 @@ The `views` folder contains the application's EJS pages:
 |---|---|
 | `auth.js` | Registration, verification, login, logout, forgot-password, and reset-password routes |
 | `items.js` | Authenticated web marketplace and listing CRUD routes |
-| `user.js` | Legacy router file; it is not mounted by the current `server.js` |
+| `admin.js` | Administrator console routes: `GET /admin`, account update and account delete |
 
 ### `middleware` Folder
 
-- `auth.js` - checks whether `req.session.user` exists and redirects unauthenticated users to `/login`
+- `auth.js` - `requireLogin` checks whether `req.session.user` exists and redirects unauthenticated users to `/login`; `requireAdmin` only lets administrators continue (403 otherwise).
+- `upload.js` - multer image upload for listings: files are stored in `public/uploads`, at most 5 photos per listing, 5 MB each, JPG / PNG / WEBP / GIF only.
 
 ## 4. Operation Guides
 
@@ -198,6 +205,10 @@ Sign in before using listing operations.
 | **Update** | Open **My Listings**, click **Edit**, change fields, and click **Save** | `GET/POST /edit/:id` |
 | **Mark sold/relist** | Open **My Listings**, then click **Mark Sold** or **Relist** | `POST /items/:id/status` |
 | **Delete** | Open **My Listings** or an allowed listing card, click **Delete**, and confirm | `POST /delete-item/:id` |
+| **Admin page** | Sign in as `admin`, then open `/admin` | `GET /admin` |
+| **Manage accounts** | Open `/admin`: see every registered username, email, role, listing count, registration time, last login and last online time; edit username / email / role / verification / password, or delete the account with all its listings | `GET /admin` · `POST /admin/users/:id/update` · `POST /admin/users/:id/delete` |
+| **Upload photos** | On **Add Item** or **Edit Item**, choose up to 5 images in the **Photos** field | `POST /add` · `POST /edit/:id` |
+| **Contact the seller** | Fill in **Contact** (phone / WeChat / email) when publishing; it is shown on the listing card under the seller name | `POST /add` · `POST /edit/:id` |
 
 Validation rules:
 
@@ -206,8 +217,12 @@ Validation rules:
 - Price must be a non-negative number.
 - Category is required.
 - Condition is optional.
+- A listing may carry at most 5 photos (5 MB each, JPG / PNG / WEBP / GIF).
+- Contact information is optional and limited to 120 characters. The REST API accepts a `contact` field as well.
 - Normal users may manage only their own listings.
 - An administrator may edit or delete listings.
+- An administrator cannot delete his own account or drop his own administrator role.
+- `lastLoginAt` is written on every successful login; `lastSeenAt` is refreshed at most once every 5 minutes by `requireLogin`, and an account counts as **online** when it was active within the last 5 minutes.
 
 ### Use of RESTful CRUD Services
 
@@ -258,6 +273,8 @@ curl -X POST "http://localhost:3000/api/items" \
 - `400` - required field missing or validation failed
 
 The response includes a `Location` header such as `/api/items/<ITEM_ID>`.
+
+The seller of a listing created through the API is always taken from the login session (`connect.sid` cookie), never from the request body. A request without a session creates a listing that has no seller, and such a listing can only be edited or deleted by an administrator.
 
 #### Update an Item
 

@@ -1,0 +1,16 @@
+# Dependencies (restored by npm install / npm ci)
+node_modules/
+
+# Local configuration and secrets
+.env
+
+# User uploaded photos (recreated automatically at start up)
+public/uploads/*
+!public/uploads/.gitkeep
+
+# Logs and temporary files
+*.log
+tmp-*.js
+.tmp-*.js
+.npm-cache/
+.npm-logs/

@@ -1,5 +1,9 @@
+// Web marketplace routes: /list /add /edit/:id /items/:id/status /delete-item/:id
+// The administrator console lives in routes/admin.js
 const express = require('express');
 const Item = require('../models/Item');
+const requireLogin = require('../middleware/auth');
+const { uploadImages, imageUrl, removeFiles, removeImageUrls, toArray, MAX_IMAGES } = require('../middleware/upload');
 const router = express.Router();
 
 // Helper functions
@@ -19,17 +23,45 @@ async function renderMarket(req, res, marketData) {
   res.render('market', { marketData });
 }
 
-// GET /list
-router.get('/list', async (req, res) => {
+// Shared validation for POST /add and POST /edit/:id (title / description / price / category)
+function readListingForm(body, lang) {
+  const errorMessages = {
+    zh: { title: '名称必填且不超过60字', description: '描述必填且不超过300字', price: '价格必须大于等于0', category: '请选择分类', contact: '联系信息不超过120字', images: '图片最多 5 张' },
+    en: { title: 'Title is required and max 60 chars', description: 'Description is required and max 300 chars', price: 'Price must be >=0', category: 'Category is required', contact: 'Contact information is max 120 chars', images: 'A listing can hold at most 5 images' }
+  };
+  const errs = errorMessages[lang];
+  const fieldErrors = {};
+
+  const title = textValue(body.title);
+  const description = textValue(body.description);
+  const price = priceValue(textValue(body.price));
+  const category = textValue(body.category);
+  const condition = textValue(body.condition);
+  const contact = textValue(body.contact);
+
+  if (!title || title.length > 60) fieldErrors.title = errs.title;
+  if (!description || description.length > 300) fieldErrors.description = errs.description;
+  if (!validPrice(price)) fieldErrors.price = errs.price;
+  if (!category) fieldErrors.category = errs.category;
+  if (contact.length > 120) fieldErrors.contact = errs.contact;
+
+  return {
+    fieldErrors,
+    messages: errs,
+    values: { title, description, price, category, condition: condition || undefined, contact: contact || undefined }
+  };
+}
+
+// GET /list  - browse the market or the current user's own listings
+router.get('/list', requireLogin, async (req, res) => {
   const currentUser = req.session.user;
-  if (!currentUser) {
-    return res.redirect('/login');
-  }
 
   const view = req.query.view === 'mine' ? 'mine' : 'market';
   // default language is 'en'
   const lang = req.query.lang === 'zh' ? 'zh' : 'en'; 
-  
+  // notice is the flag the POST routes redirect with (created / updated / deleted / sold / relisted)
+  const notice = req.query.notice;
+
   const filters = {
     title: textValue(req.query.title),
     category: textValue(req.query.category),
@@ -45,8 +77,10 @@ router.get('/list', async (req, res) => {
       username: currentUser.username,
       filters,
       view,
+      notice,
       items: [],
       lang,
+      isAdmin: currentUser.role === 'admin',
       error: lang === 'zh' ? '请输入有效的价格范围。' : 'Enter a valid price range.'
     });
   }
@@ -69,16 +103,16 @@ router.get('/list', async (req, res) => {
     username: currentUser.username,
     filters,
     view,
+    notice,
     items,
     lang, 
     isAdmin: currentUser.role === 'admin'
   });
 });
 
-// GET /add
-router.get('/add', async (req, res) => {
+// GET /add  - show the empty publish form
+router.get('/add', requireLogin, async (req, res) => {
   const currentUser = req.session.user;
-  if (!currentUser) return res.redirect('/login');
 
   const lang = req.query.lang === 'zh' ? 'zh' : 'en'; 
   renderMarket(req, res, {
@@ -86,32 +120,25 @@ router.get('/add', async (req, res) => {
     view: 'add',
     filters: {},
     items: [],
-    lang
+    lang,
+    maxImages: MAX_IMAGES,
+    isAdmin: currentUser.role === 'admin'
   });
 });
 
-// POST /add
-router.post('/add', async (req, res) => {
+// POST /add  - create a listing owned by the logged in user (up to 5 photos)
+router.post('/add', requireLogin, uploadImages, async (req, res) => {
   const currentUser = req.session.user;
-  if (!currentUser) return res.redirect('/login');
 
   const lang = req.query.lang === 'zh' ? 'zh' : 'en'; 
-  const { title, description, price, category, condition } = req.body;
-  const fieldErrors = {};
-  
-  const errorMessages = {
-    zh: { title: '名称必填且不超过60字', description: '描述必填且不超过300字', price: '价格必须大于等于0', category: '请选择分类' },
-    en: { title: 'Title is required and max 60 chars', description: 'Description is required and max 300 chars', price: 'Price must be >=0', category: 'Category is required' }
-  };
-  const errs = errorMessages[lang];
+  const { fieldErrors, values } = readListingForm(req.body || {}, lang);
+  const uploaded = toArray(req.files).map(imageUrl);
 
-  if (!title || title.length > 60) fieldErrors.title = errs.title;
-  if (!description || description.length > 300) fieldErrors.description = errs.description;
-  const p = Number(price);
-  if (!validPrice(p)) fieldErrors.price = errs.price;
-  if (!category) fieldErrors.category = errs.category;
+  if (uploaded.length > MAX_IMAGES) fieldErrors.images = 'A listing can hold at most ' + MAX_IMAGES + ' images';
 
   if (Object.keys(fieldErrors).length > 0) {
+    // Do not keep the photos of a rejected form
+    removeFiles(req.files);
     return renderMarket(req, res, {
       username: currentUser.username,
       view: 'add',
@@ -119,16 +146,20 @@ router.post('/add', async (req, res) => {
       items: [],
       formValues: req.body,
       fieldErrors,
-      lang
+      lang,
+      maxImages: MAX_IMAGES,
+      isAdmin: currentUser.role === 'admin'
     });
   }
 
   const newItem = new Item({
-    title,
-    description,
-    price: p,
-    category,
-    condition,
+    title: values.title,
+    description: values.description,
+    price: values.price,
+    category: values.category,
+    condition: values.condition,
+    contact: values.contact,
+    images: uploaded,
     seller: currentUser._id,
     status: 'Available'
   });
@@ -136,57 +167,62 @@ router.post('/add', async (req, res) => {
   return res.redirect(`/list?view=mine&notice=created&lang=${lang}`);
 });
 
-// GET /edit/:id
-router.get('/edit/:id', async (req, res) => {
+// GET /edit/:id  - show the edit form (owner or admin only)
+router.get('/edit/:id', requireLogin, async (req, res) => {
   const currentUser = req.session.user;
-  if (!currentUser) return res.redirect('/login');
 
   const lang = req.query.lang === 'zh' ? 'zh' : 'en'; 
   
   const item = await Item.findById(req.params.id).populate('seller');
   if (!item) return res.status(404).send('Item not found');
-  if (item.seller._id.toString() !== currentUser._id.toString() && currentUser.role !== 'admin') {
+  // A listing created through the REST API has no seller, so it can only be managed by an administrator
+  const isOwner = item.seller && item.seller._id.toString() === currentUser._id.toString();
+  if (!isOwner && currentUser.role !== 'admin') {
     return res.status(403).send('No permission');
   }
-  renderMarket(req, res, {
+  return renderMarket(req, res, {
     username: currentUser.username,
     view: 'edit',
     editId: req.params.id,
     editItem: item.toObject(),
     filters: {},
     items: [],
-    lang
+    lang,
+    maxImages: MAX_IMAGES,
+    isAdmin: currentUser.role === 'admin'
   });
 });
 
-// POST /edit/:id
-router.post('/edit/:id', async (req, res) => {
+// POST /edit/:id  - save the edited listing, the photos can be removed and added (max 5 in total)
+router.post('/edit/:id', requireLogin, uploadImages, async (req, res) => {
   const currentUser = req.session.user;
-  if (!currentUser) return res.redirect('/login');
 
   const lang = req.query.lang === 'zh' ? 'zh' : 'en'; 
-  const { title, description, price, category, condition } = req.body;
-  const fieldErrors = {};
-  
-  const errorMessages = {
-    zh: { title: '名称必填且不超过60字', description: '描述必填且不超过300字', price: '价格必须大于等于0', category: '请选择分类' },
-    en: { title: 'Title is required and max 60 chars', description: 'Description is required and max 300 chars', price: 'Price must be >=0', category: 'Category is required' }
-  };
-  const errs = errorMessages[lang];
-
-  if (!title || title.length > 60) fieldErrors.title = errs.title;
-  if (!description || description.length > 300) fieldErrors.description = errs.description;
-  const p = Number(price);
-  if (!validPrice(p)) fieldErrors.price = errs.price;
-  if (!category) fieldErrors.category = errs.category;
+  const { fieldErrors, values } = readListingForm(req.body || {}, lang);
 
   const item = await Item.findById(req.params.id);
-  if (!item) return res.status(404).send('Item not found');
-  if (item.seller.toString() !== currentUser._id.toString() && currentUser.role !== 'admin') {
+  if (!item) {
+    removeFiles(req.files);
+    return res.status(404).send('Item not found');
+  }
+  const isOwner = item.seller && item.seller.toString() === currentUser._id.toString();
+  if (!isOwner && currentUser.role !== 'admin') {
+    removeFiles(req.files);
     return res.status(403).send('No permission');
   }
 
+  // Photos ticked for removal are dropped, the newly uploaded ones are appended
+  const removeList = toArray((req.body || {}).removeImages).map(String);
+  const kept = (item.images || []).filter((url) => !removeList.includes(url));
+  const uploaded = toArray(req.files).map(imageUrl);
+  const images = kept.concat(uploaded);
+
+  if (images.length > MAX_IMAGES) {
+    fieldErrors.images = 'A listing can hold at most ' + MAX_IMAGES + ' images (currently ' + images.length + ')';
+  }
+
   if (Object.keys(fieldErrors).length > 0) {
+    removeFiles(req.files);
     return renderMarket(req, res, {
       username: currentUser.username,
       view: 'edit',
@@ -196,30 +232,38 @@ router.post('/edit/:id', async (req, res) => {
       items: [],
       formValues: req.body,
       fieldErrors,
-      lang
+      lang,
+      maxImages: MAX_IMAGES,
+      isAdmin: currentUser.role === 'admin'
     });
   }
 
-  item.title = title;
-  item.description = description;
-  item.price = p;
-  item.category = category;
-  item.condition = condition;
+  item.title = values.title;
+  item.description = values.description;
+  item.price = values.price;
+  item.category = values.category;
+  item.condition = values.condition;
+  item.contact = values.contact;
+  item.images = images;
   await item.save();
+
+  // Only drop the files after the new document is safely stored
+  removeImageUrls(removeList);
+
   return res.redirect(`/list?view=mine&notice=updated&lang=${lang}`);
 });
 
-// POST /items/:id/status
-router.post('/items/:id/status', async (req, res) => {
+// POST /items/:id/status  - mark sold or relist
+router.post('/items/:id/status', requireLogin, async (req, res) => {
   const currentUser = req.session.user;
-  if (!currentUser) return res.redirect('/login');
 
   const lang = req.query.lang === 'zh' ? 'zh' : 'en'; 
-  const { status } = req.body;
+  const { status } = req.body || {};
   if (!['Available','Sold'].includes(status)) return res.status(400).send('Invalid status');
   const item = await Item.findById(req.params.id);
   if (!item) return res.status(404).send('Item not found');
-  if (item.seller.toString() !== currentUser._id.toString() && currentUser.role !== 'admin') {
+  const isOwner = item.seller && item.seller.toString() === currentUser._id.toString();
+  if (!isOwner && currentUser.role !== 'admin') {
     return res.status(403).send('No permission');
   }
   item.status = status;
@@ -228,11 +272,10 @@ router.post('/items/:id/status', async (req, res) => {
   return res.redirect(`/list?view=mine&notice=${notice}&lang=${lang}`);
 });
 
-// POST /delete-item/:id
-router.post('/delete-item/:id', async (req, res) => {
+// POST /delete-item/:id  - delete a listing (owner or admin only)
+router.post('/delete-item/:id', requireLogin, async (req, res) => {
   try {
     const currentUser = req.session.user;
-    if (!currentUser) return res.redirect('/login');
 
     const lang = req.query.lang === 'zh' ? 'zh' : 'en'; 
     
@@ -247,11 +290,14 @@ router.post('/delete-item/:id', async (req, res) => {
     }
     
     await Item.deleteOne({ _id: item._id });
+    removeImageUrls(item.images);
     console.log(`Item deleted: ${item.title} by ${currentUser.username}`);
     
     // Check the referrer to decide where to redirect
     const referer = req.get('Referrer') || '';
-    if (referer.includes('view=mine')) {
+    if (referer.includes('/admin')) {
+      return res.redirect('/admin?notice=item-deleted');
+    } else if (referer.includes('view=mine')) {
       return res.redirect(`/list?view=mine&notice=deleted&lang=${lang}`);
     } else {
       return res.redirect(`/list?notice=deleted&lang=${lang}`);

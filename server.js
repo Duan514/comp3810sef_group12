@@ -16,11 +16,13 @@ require('dotenv').config();
 const express = require('express');
 const mongoose = require('mongoose');
 const session = require('express-session');
+const path = require('path');
 
 const Item = require('./models/Item');
 require('./models/User');
 const authRouter = require('./routes/auth'); 
 const itemsRouter = require('./routes/items'); 
+const adminRouter = require('./routes/admin');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -29,10 +31,10 @@ const PORT = process.env.PORT || 3000;
 app.set('view engine', 'ejs');                 
 app.use(express.json());                       
 app.use(express.urlencoded({ extended: true }));
-app.use(express.static('public'));
+app.use(express.static(path.join(__dirname, 'public')));
 
 app.use(session({                              
-  secret: 'my-secret-key',
+  secret: process.env.SESSION_SECRET || 'my-secret-key',
   resave: false,
   saveUninitialized: false,
   cookie: { 
@@ -61,23 +63,29 @@ app.get('/api/items/:id', async (req, res) => {
 // POST create new items
 app.post('/api/items', async (req, res) => {
   const body = req.body || {};
-  
 
-  const validSeller = mongoose.Types.ObjectId.isValid(body.seller) ? body.seller : undefined;
+  // The seller always comes from the login session, never from the request body
+  const sessionUser = req.session.user;
+  const seller = sessionUser ? sessionUser._id : undefined;
 //create items data
   const item = await Item.create({
     title: body.title,
     description: body.description,
     price: body.price,
     category: body.category,
-    condition: body.condition,
-    seller: validSeller, 
-    status: body.status
+    condition: body.condition || undefined,
+    // Contact information lets buyers reach the seller
+    contact: typeof body.contact === 'string' ? body.contact.trim().slice(0, 120) : undefined,
+    // Photo urls can be passed by the API as well, the schema refuses more than 5
+    images: Array.isArray(body.images) ? body.images.slice(0, 5) : undefined,
+    seller: seller, 
+    status: body.status || undefined
   });
   res.status(201).location('/api/items/' + item._id).json(item);
 });
 
-const UPDATABLE = ['title', 'description', 'price', 'category', 'condition', 'seller', 'status'];
+// seller is not updatable here: ownership only changes through the web login session
+const UPDATABLE = ['title', 'description', 'price', 'category', 'condition', 'contact', 'status'];
 
 //update items
 app.put('/api/items/:id', async (req, res) => {
@@ -87,7 +95,7 @@ app.put('/api/items/:id', async (req, res) => {
   const body = req.body || {};
   const updates = {};
   UPDATABLE.forEach((field) => {
-    if (body[field] !== undefined) updates[field] = body[field];
+    if (body[field] !== undefined && body[field] !== '') updates[field] = body[field];
   });
   if (Object.keys(updates).length === 0) {
     return res.status(400).json({ error: 'No updatable field provided', allowedFields: UPDATABLE });
@@ -121,6 +129,7 @@ app.use('/api', (req, res) => {
 
 app.use('/', authRouter);   // Auth routes: /login /register /verify /forgot-password ...
 app.use('/', itemsRouter);  // Web CRUD: /list /add /edit /delete-item/:id
+app.use('/', adminRouter);  // Administrator console: /admin (users + listings)
 
 app.use((req, res) => {
   res.status(404).type('text/plain').send('404 Not Found: ' + req.method + ' ' + req.originalUrl);
@@ -131,6 +140,12 @@ app.use((req, res) => {
 app.use((err, req, res, next) => {
   let status = err.status || err.statusCode || 500;
   if (err.name === 'ValidationError' || err.name === 'CastError') status = 400;
+  // multer upload errors (too many photos, file too large, wrong type)
+  if (err.name === 'MulterError') {
+    status = 400;
+    if (err.code === 'LIMIT_FILE_COUNT') err.message = 'Too many files: a listing can hold at most 5 images';
+    if (err.code === 'LIMIT_FILE_SIZE') err.message = 'Each image must be smaller than 5 MB';
+  }
   if (err.type === 'entity.parse.failed') { status = 400; err.message = 'Invalid JSON body'; }
   if (status >= 500) console.error(err);
   if (req.path.startsWith('/api')) return res.status(status).json({ error: err.message });
@@ -139,7 +154,7 @@ app.use((err, req, res, next) => {
 
 //Connect to MongoDB 
 async function start() {
-  const uri = typeof MONGODB_URI !== 'undefined' ? MONGODB_URI : process.env.MONGODB_URI;
+  const uri = process.env.MONGODB_URI;
   if (!uri) {
     console.error('MONGODB_URI is missing');
     process.exit(1);

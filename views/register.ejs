@@ -1,4 +1,4 @@
-< This file is the EJS template for the register page of the campus marketplace application. >
+<%# This file is the EJS template for the register page of the campus marketplace application. %>
 
 <!DOCTYPE html>
 <html lang="en">
@@ -45,19 +45,19 @@
         <form action="/doRegister" method="post" onsubmit="return checkPassword()">
             <div class="form-group">
                 <label>Username</label>
-                <input type="text" name="username" required placeholder="Enter username">
+                <input type="text" name="username" required autocomplete="username">
             </div>
             <div class="form-group">
                 <label>Email</label>
-                <input type="email" name="email" required placeholder="Enter email">
+                <input type="email" name="email" required autocomplete="email">
             </div>
             <div class="form-group">
                 <label>Password</label>
-                <input type="password" id="password" name="password" required placeholder="Enter password" minlength="6">
+                <input type="password" id="password" name="password" required autocomplete="new-password" minlength="6">
             </div>
             <div class="form-group">
                 <label>Confirm Password</label>
-                <input type="password" id="confirmPassword" required placeholder="Confirm password" minlength="6">
+                <input type="password" id="confirmPassword" required autocomplete="new-password" minlength="6">
             </div>
             <button type="submit">Register</button>
         </form>
