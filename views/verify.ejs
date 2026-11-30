@@ -1,0 +1,109 @@
+< This file is the EJS template for the verify email page of the campus marketplace application. >
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Verify Email - HKMU Second-hand</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body {
+            height: 100vh; margin: 0;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            display: flex; align-items: center; justify-content: center;
+        }
+        .box {
+            background: white; padding: 40px; border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.1); width: 420px;
+            border-top: 5px solid #004a99; text-align: center;
+        }
+        h2 { color: #004a99; margin-bottom: 10px; }
+        p { color: #666; font-size: 14px; margin-bottom: 20px; line-height: 1.5; }
+        input {
+            width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 6px;
+            font-size: 18px; text-align: center; letter-spacing: 5px; margin-bottom: 15px;
+        }
+        input:focus { border-color: #004a99; outline: none; }
+        button {
+            width: 100%; padding: 12px; background: #004a99; color: white;
+            border: none; border-radius: 6px; font-size: 16px; cursor: pointer;
+            transition: background 0.3s;
+        }
+        button:hover { background: #003366; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        .error { color: #dc3545; font-size: 14px; margin-bottom: 15px; }
+        .resend-btn {
+            background: transparent; color: #004a99; border: 1px solid #004a99;
+            margin-top: 15px; font-size: 14px;
+        }
+        .resend-btn:hover { background: #f0f6ff; }
+        .resend-btn:disabled { color: #999; border-color: #ccc; background: transparent; }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <h2>Verify Your Email</h2>
+        <p>We have sent a 6-digit verification code to <strong><%= email %></strong>.<br>Please check your inbox or the "Spam" folder.</p>
+        
+        <% if (message) { %>
+            <div class="error"><%= message %></div>
+        <% } %>
+
+        <form action="/doVerify" method="POST">
+            <input type="hidden" name="email" value="<%= email %>">
+            <input type="text" name="code" placeholder="Enter 6-digit code" maxlength="6" required autocomplete="off">
+            <button type="submit">Verify and Activate Account</button>
+        </form>
+
+        <!-- Resend button -->
+        <button class="resend-btn" id="resendBtn" onclick="resendCode()">Didn't receive the code? Resend</button>
+    </div>
+
+    <script>
+        const email = "<%= email %>";
+        const resendBtn = document.getElementById('resendBtn');
+        let countdown = 0;
+        let timer = null;
+
+        function startCountdown() {
+            countdown = 60;
+            resendBtn.disabled = true;
+            resendBtn.innerText = `Resend in (${countdown}s)`;
+            
+            timer = setInterval(() => {
+                countdown--;
+                if (countdown > 0) {
+                    resendBtn.innerText = `Resend in (${countdown}s)`;
+                } else {
+                    clearInterval(timer);
+                    resendBtn.disabled = false;
+                    resendBtn.innerText = 'Didn\'t receive the code? Resend';
+                }
+            }, 1000);
+        }
+
+        async function resendCode() {
+            if (countdown > 0) return; // Prevent clicking during countdown
+
+            try {
+                // Send using application/x-www-form-urlencoded format for best compatibility
+                const response = await fetch('/resend-code', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: email })
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    alert('Verification code resent, please check your email!');
+                    startCountdown(); // Start 60s countdown on success
+                } else {
+                    alert('❌ ' + data.message);
+                }
+            } catch (error) {
+                alert('❌ Network error, please try again later');
+            }
+        }
+    </script>
+</body>
+</html>
