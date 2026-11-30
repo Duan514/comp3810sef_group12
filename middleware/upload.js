@@ -1,5 +1,4 @@
 // Image upload for listings.
-// multer stores the chosen photos in public/uploads and refuses anything that is not an image.
 const multer = require('multer');
 const fs = require('fs');
 const path = require('path');

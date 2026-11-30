@@ -1,5 +1,4 @@
 // This middleware function checks if the user is authenticated by verifying if the session contains a user object. 
-// It is mounted by routes/items.js and routes/admin.js, so every private page keeps the same login rule.
 
 const User = require('../models/User');
 
